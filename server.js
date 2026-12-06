@@ -22,7 +22,10 @@ mongoose.connect(process.env.MONGO_URL || '')
 
 const PORT = process.env.PORT || 10000;
 const ALLOWED_COLLECTIONS = new Set([
-  'clients', 'followups', 'bookings', 'suppliers', 'users', 'approvals', 'notifications'
+  'clients', 'followups', 'bookings', 'suppliers', 'users', 'approvals', 'notifications',
+  // Supplier accounting collections used by the Suppliers tab.
+  'supplierBills', 'supplierPayments', 'supplierReceipts',
+  'supplierWalletTransactions', 'supplierAccountAdjustments'
 ]);
 
 function collectionFor(name) {
