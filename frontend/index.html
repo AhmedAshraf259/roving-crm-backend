@@ -1482,7 +1482,9 @@ async function syncCollection(apiName, localKey, currentValue, assign) {
                 try { await apiRequest(`/api/${apiName}`, { method:'POST', body:JSON.stringify(item) }); } catch(e) {}
             }
         }
-        const finalData = (remote || []).length ? remote : local;
+        // Keep records that exist only on this device (e.g. an upload that failed) instead of dropping them.
+        const localOnly = local.filter(item => !remoteIds.has(String(item.id ?? item._id)));
+        const finalData = (remote || []).length ? [...remote, ...localOnly] : local;
         localStorage.setItem(localKey, JSON.stringify(finalData));
         assign(finalData);
         return finalData;
@@ -1499,7 +1501,21 @@ async function saveRecord(apiName, localKey, record) {
     if (idx >= 0) list[idx] = record; else list.unshift(record);
     localStorage.setItem(localKey, JSON.stringify(list));
     try { await apiRequest(`/api/${apiName}`, { method:'POST', body:JSON.stringify(record) }); }
-    catch (error) { console.warn(`Could not sync ${apiName}:`, error); }
+    catch (error) { console.warn(`Could not sync ${apiName}:`, error); showSyncWarning(apiName); }
+}
+
+function showSyncWarning(apiName) {
+    let el = document.getElementById('syncWarning');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'syncWarning';
+        el.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:2000;max-width:min(560px,92vw);background:#7A2E17;color:#fff;padding:10px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.88rem;cursor:pointer';
+        el.onclick = () => el.remove();
+        document.body.appendChild(el);
+    }
+    el.textContent = `Could not save (${apiName}) to the server. It is stored on this device only. Please tell the admin. (click to dismiss)`;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.remove(), 15000);
 }
 
 async function deleteRecord(apiName, localKey, id) {
@@ -4468,11 +4484,28 @@ setInterval(() => {
             renderNotificationsUI();
         }
     }
-    syncNotificationsFromServer();
-    if (typeof loadBookings === 'function') loadBookings();
-    if (typeof loadSuppliers === 'function') loadSuppliers();
-    if (typeof loadFollowups === 'function') loadFollowups();
 }, 5000);
+
+// Server sync used to run every 5 seconds (about 15 requests each time), which
+// overloaded the server. Now: approvals every 15s, the heavy collections every
+// 60s, only while the tab is visible, and never two runs at the same time.
+let _notifSyncBusy = false, _dataSyncBusy = false;
+setInterval(async () => {
+    if (!currentUser || document.hidden || _notifSyncBusy) return;
+    _notifSyncBusy = true;
+    try { await syncNotificationsFromServer(); } catch (e) {} finally { _notifSyncBusy = false; }
+}, 15000);
+setInterval(async () => {
+    if (!currentUser || document.hidden || _dataSyncBusy) return;
+    _dataSyncBusy = true;
+    try {
+        await Promise.allSettled([
+            typeof loadBookings === 'function' ? loadBookings() : null,
+            typeof loadSuppliers === 'function' ? loadSuppliers() : null,
+            typeof loadFollowups === 'function' ? loadFollowups() : null
+        ]);
+    } finally { _dataSyncBusy = false; }
+}, 60000);
 
 async function handleSaveClient(event) {
     if (event) event.preventDefault();
