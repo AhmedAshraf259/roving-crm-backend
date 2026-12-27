@@ -2628,6 +2628,9 @@ async function handleSaveSupplierBill(e){
         const booking=(bookings||[]).find(b=>String(b.id??b._id)===String(bookingId));
         const bill={id:Date.now(),supplierId:supplier.id,supplierName:supplier.name,bookingId:bookingId||'',clientCode:booking?bookingRTCode(booking):'',clientName:booking?.clientName||'',bookingInvoice:booking?.invoiceNumber||booking?.invoiceNo||'',reference:document.getElementById('supplierBillReference').value.trim(),billDate:document.getElementById('supplierBillDate').value,dueDate:document.getElementById('supplierBillDueDate').value,totalAmount:amount,currency:document.getElementById('supplierBillCurrency').value,attachment,notes:document.getElementById('supplierBillNotes').value.trim(),createdAt:new Date().toISOString(),createdBy:currentUser?.name||''};
         supplierBills.unshift(bill);await saveRecord('supplierBills','roving_supplier_bills',bill);
+        const rv=document.getElementById('rvBillPay');
+        if(rv)await rvSettleBill(bill,rv.querySelector('.rv-paid').value,rv.querySelector('.rv-wallet').checked,rv.querySelector('.rv-method').value);
+        renderSupplierWallet();
         bootstrap.Modal.getInstance(document.getElementById('supplierBillModal')).hide();
         renderSupplierBills();showNotification('Supplier bill saved successfully. You can now record one or more payments.','success');
     }catch(err){showNotification(err.message||'Could not save supplier bill.','danger');}
@@ -5235,6 +5238,119 @@ function findDuplicateClient(data,editingId,prior){
   }
   return '';
 }
+</script>
+<script>
+/* ===== سداد السبلاير وقت التسجيل + الدفع الجماعي ===== */
+(function(){
+const $=id=>document.getElementById(id), uid=p=>`${p}-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, today=()=>new Date().toISOString().slice(0,10);
+const METHODS='<option>Bank Transfer</option><option>Cash</option><option>Credit / Debit Card</option><option>Mobile Wallet</option><option>Online Payment</option><option>Other</option>';
+
+async function addPayment(bill,amount,method,date,extra={}){
+  const p={id:uid('PAY'),billId:bill.id,supplierId:bill.supplierId,supplierName:bill.supplierName,amount,currency:bill.currency,paidAmount:amount,paidCurrency:bill.currency,paymentDate:date||today(),method,reference:'',notes:'',createdAt:new Date().toISOString(),createdBy:currentUser?.name||'',...extra};
+  supplierPayments.unshift(p);await saveRecord('supplierPayments','roving_supplier_payments',p);
+  delete bill.paymentStatusOverride;await saveRecord('supplierBills','roving_supplier_bills',bill);
+}
+/* المدفوع أولاً، وبعدين الباقي من رصيد المحفظة بنفس العملة */
+window.rvSettleBill=async function(bill,paidNow,useWallet,method){
+  if(bill.status==='Cancelled')return;
+  const round=n=>Number(n.toFixed(2));
+  let left=round(supplierBillRemaining(bill));
+  const cash=round(Math.min(Number(paidNow)||0,Math.max(0,left)));
+  if(cash>0){await addPayment(bill,cash,method||'Cash');left=round(left-cash);}
+  if((Number(paidNow)||0)>cash+0.009)showNotification('المبلغ المدفوع أكبر من المستحق، فاتسجل المستحق بس. سجل الزيادة كإيداع في المحفظة.','warning');
+  if(!useWallet||left<=0)return;
+  const use=round(Math.min(left,supplierWalletBalance(bill.supplierId,bill.currency)));
+  if(use<=0)return;
+  const t={id:uid('SW'),supplierId:String(bill.supplierId),supplierName:bill.supplierName,type:'consume',amount:use,currency:bill.currency,sourceAmount:use,sourceCurrency:bill.currency,billEquivalentAmount:use,billCurrency:bill.currency,linkedBillId:String(bill.id),date:today(),bookingId:bill.bookingId||'',bookingInvoice:bill.bookingInvoice||'',method:'Supplier Prepaid Wallet',reference:'خصم تلقائي',notes:'خصم تلقائي من الرصيد',attachment:null,createdAt:new Date().toISOString(),createdBy:currentUser?.name||''};
+  supplierWalletTransactions.unshift(t);await saveRecord('supplierWalletTransactions','roving_supplier_wallet_transactions',t);
+  await addPayment(bill,use,'Supplier Prepaid Wallet',today(),{walletTransactionId:t.id,reference:t.id});
+  showNotification(`اتخصم ${formatMoney(use)} ${bill.currency} تلقائياً من رصيدك عند ${bill.supplierName}`,'success');
+};
+const refresh=()=>{renderSupplierBills();renderSupplierWallet();renderSuppliers();};
+
+/* فورم الحجز */
+let paid={};
+const originalSync=window.syncBookingSupplierAccounts;
+window.syncBookingSupplierAccounts=async function(booking){
+  const req=window.rvPay;window.rvPay=null;
+  await originalSync(booking);
+  if(!req)return;
+  const prefix=supplierBillSourceKey(booking.id??booking._id,'');
+  for(const bill of supplierBills.filter(b=>String(b.sourceKey||'').startsWith(prefix)&&b.status!=='Cancelled'))
+    await rvSettleBill(bill,req.paid[bill.sourceKey.slice(prefix.length)],req.wallet,req.method);
+  paid={};refresh();
+};
+const box=(id,withAmount)=>`<div class="col-12" id="${id}" dir="rtl"><div class="border rounded p-2 bg-light"><strong>سداد السبلاير</strong><div class="row g-2 mt-1">
+${withAmount?`<div class="col-md-4 rv-amount"><label class="form-label small">دفعتله كام دلوقتي</label><input type="number" min="0" step="0.01" class="form-control rv-paid" placeholder="0.00"></div>`:''}
+<div class="col-md-4"><label class="form-label small">طريقة الدفع</label><select class="form-select rv-method">${METHODS}</select></div>
+<div class="col-md-4 form-check mt-4"><label><input type="checkbox" class="form-check-input rv-wallet ms-1" checked> اخصم الباقي تلقائي من رصيدي عنده</label></div></div><div class="small text-muted rv-hint"></div></div></div>`;
+function packageInputs(){
+  document.querySelectorAll('#packageCostRows > div.border').forEach((el,i)=>{
+    const row=packageCostRows[i];if(!row||el.querySelector('.rv-row-paid'))return;
+    const key=row.id||`package-row-${i}`,inp=document.createElement('input');
+    inp.type='number';inp.min='0';inp.step='0.01';inp.className='form-control form-control-sm mt-2 rv-row-paid';inp.placeholder='دفعت للسبلاير ده كام (بعملة البند)';
+    inp.value=paid[key]||'';inp.oninput=()=>paid[key]=inp.value;el.append(inp);
+  });
+}
+function hint(){
+  const wrap=$('rvBookingPay');if(!wrap)return;
+  const pack=$('bookingCategory').value==='Full Package',sid=$('bookingSupplier').value;
+  const a=wrap.querySelector('.rv-amount');a.style.display=pack?'none':'';
+  const rows=sid?[...new Set(supplierWalletTransactions.filter(t=>String(t.supplierId)===sid).map(t=>t.currency))].map(c=>`${formatMoney(supplierWalletBalance(sid,c))} ${c}`):[];
+  wrap.querySelector('.rv-hint').textContent=pack?'في الباكدج اكتب المدفوع تحت كل بند.':rows.length?'رصيدك في محفظته: '+rows.join(' | '):'';
+}
+
+/* الدفع الجماعي */
+const originalRender=window.renderSupplierBills;
+window.renderSupplierBills=function(){
+  originalRender();
+  document.querySelectorAll('#supplierBillsTableBody tr').forEach(tr=>{
+    const id=tr.innerHTML.match(/viewSupplierBillHistory\('([^']+)'\)/)?.[1];
+    const bill=id&&supplierBills.find(b=>String(b.id)===id);
+    if(bill&&bill.status!=='Cancelled'&&supplierBillRemaining(bill)>0.009)
+      tr.cells[0].insertAdjacentHTML('afterbegin',`<input type="checkbox" class="form-check-input me-2 rv-bill" value="${escapeHtml(id)}">`);
+  });
+  count();
+};
+const selected=()=>[...document.querySelectorAll('.rv-bill:checked')].map(x=>supplierBills.find(b=>String(b.id)===x.value)).filter(Boolean);
+const totals=list=>{const t={};list.forEach(b=>t[b.currency]=(t[b.currency]||0)+supplierBillRemaining(b));return Object.entries(t).map(([c,n])=>`${formatMoney(n)} ${c}`).join(' + ')||'0';};
+function count(){const el=$('rvBulkCount');if(el){const l=selected();el.textContent=`محدد: ${l.length} — ${totals(l)}`;}}
+let busy=false;
+async function payBulk(){
+  const list=selected();if(busy)return;
+  if(!list.length)return showNotification('حدد فاتورة واحدة على الأقل.','warning');
+  if(!confirm(`تأكيد دفع ${list.length} فاتورة بإجمالي ${totals(list)}؟`))return;
+  busy=true;
+  try{for(const b of list)await addPayment(b,Number(supplierBillRemaining(b).toFixed(2)),$('rvBulkMethod').value,$('rvBulkDate').value);
+    showNotification(`تم تسجيل دفع ${list.length} فاتورة.`,'success');}
+  finally{busy=false;$('rvBulkAll').checked=false;refresh();}
+}
+function start(){
+  const sup=$('bookingSupplier');
+  if(sup){
+    sup.closest('[class*=col-]').insertAdjacentHTML('afterend',box('rvBookingPay',true));
+    const form=sup.closest('form');
+    form.addEventListener('change',hint);
+    document.addEventListener('submit',e=>{if(e.target!==form)return;const w=$('rvBookingPay');
+      const p=$('bookingCategory').value==='Full Package'?{...paid}:{'main-booking-cost':w.querySelector('.rv-paid').value};
+      window.rvPay={paid:p,wallet:w.querySelector('.rv-wallet').checked,method:w.querySelector('.rv-method').value};},true);
+    $('addBookingModal').addEventListener('shown.bs.modal',()=>{const w=$('rvBookingPay');paid={};w.querySelector('.rv-paid').value='';document.querySelectorAll('.rv-row-paid').forEach(x=>x.value='');
+      w.querySelector('.rv-wallet').checked=!$('editingBookingId').value;hint();});
+    new MutationObserver(packageInputs).observe($('packageCostRows'),{childList:true});
+  }
+  const cur=$('supplierBillCurrency');
+  if(cur){cur.closest('.row').insertAdjacentHTML('beforeend',box('rvBillPay',true));
+    $('supplierBillModal').addEventListener('show.bs.modal',()=>{const w=$('rvBillPay');w.querySelector('.rv-paid').value='';w.querySelector('.rv-wallet').checked=true;});}
+  const body=$('supplierBillsTableBody');
+  if(body){const wrap=body.closest('.table-responsive');
+    wrap.insertAdjacentHTML('beforebegin',`<div class="d-flex flex-wrap gap-2 align-items-center my-2" dir="rtl"><label><input type="checkbox" id="rvBulkAll" class="form-check-input ms-1">تحديد الكل الظاهر</label><span id="rvBulkCount" class="small fw-bold"></span><select id="rvBulkMethod" class="form-select w-auto">${METHODS}</select><input type="date" id="rvBulkDate" class="form-control w-auto" value="${today()}"><button type="button" id="rvBulkPay" class="btn btn-success">اعتبر المحدد مدفوع</button></div>`);
+    $('rvBulkAll').onchange=e=>{body.querySelectorAll('tr').forEach(tr=>{const c=tr.querySelector('.rv-bill');if(c)c.checked=e.target.checked&&tr.style.display!=='none';});count();};
+    body.addEventListener('change',count);$('rvBulkPay').onclick=payBulk;
+    renderSupplierBills();
+  }
+}
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();
+})();
 </script>
 </body>
 </html>
