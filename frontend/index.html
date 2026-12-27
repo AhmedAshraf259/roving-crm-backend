@@ -1596,6 +1596,7 @@ function isEmptyBookingRecord(b) {
     return !hasBookingInfo && !hasMoney && !hasPayments && !hasReceipt;
 }
 async function cleanupEmptyClients() {
+    return 0; // المسح التلقائي متوقف: لا يتم حذف أي بيانات
     if (String(currentUser?.role || '').trim().toLowerCase() !== 'admin') return 0;
     const junk = (Array.isArray(clients) ? clients : []).filter(isEmptyClientRecord);
     if (!junk.length) return 0;
@@ -1609,6 +1610,7 @@ async function cleanupEmptyClients() {
     return junk.length;
 }
 async function cleanupEmptyBookings() {
+    return 0; // المسح التلقائي متوقف: لا يتم حذف أي بيانات
     if (String(currentUser?.role || '').trim().toLowerCase() !== 'admin') return 0;
     const junk = (Array.isArray(bookings) ? bookings : []).filter(isEmptyBookingRecord);
     if (!junk.length) return 0;
@@ -2125,7 +2127,7 @@ function updatePackageRow(i,field,value){if(!packageCostRows[i])return;packageCo
 function packageRowConvertedTotal(r){const base=r.type==='Hotel'?(Number(r.nights)||0)*(Number(r.rate)||0):(Number(r.rate)||0);return base*(Number(r.fx)||0);}
 function formatMoney(n){return Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
 function currencyLabel(currency){const code=String(currency||'EGP').toUpperCase();return code==='EGP'?'ج.م':code;}
-function renderPackageCostRows(){const wrap=document.getElementById('packageCostRows');if(!wrap)return;if(!packageCostRows.length){wrap.innerHTML='<div class="text-muted small p-2">No package costs added yet.</div>';return;}const bc=document.getElementById('bookingCurrency')?.value||'EGP';wrap.innerHTML=packageCostRows.map((r,i)=>`<div class="border rounded p-2 mb-2 bg-white"><div class="row g-2 align-items-end"><div class="col-md-2"><label class="form-label small fw-semibold">Cost Type</label><select class="form-select form-select-sm" onchange="updatePackageRow(${i},'type',this.value)">${['Hotel','Flight','Visa','Transportation','Tour / Activities','Other'].map(t=>`<option ${r.type===t?'selected':''}>${t}</option>`).join('')}</select></div><div class="col-md-2"><label class="form-label small fw-semibold">Name / Details</label><input class="form-control form-control-sm" value="${escapeHtml(r.name)}" placeholder="Hotel / Airline / Visa..." oninput="updatePackageRow(${i},'name',this.value)"></div><div class="col-md-1"><label class="form-label small fw-semibold">Nights</label><input type="number" min="1" class="form-control form-control-sm" value="${r.type==='Hotel'?(r.nights||1):1}" ${r.type==='Hotel'?'':'disabled'} oninput="updatePackageRow(${i},'nights',this.value)"></div><div class="col-md-2"><label class="form-label small fw-semibold">Rate / Total</label><input type="number" min="0" step="0.01" class="form-control form-control-sm" value="${r.rate||0}" oninput="updatePackageRow(${i},'rate',this.value)"></div><div class="col-md-2"><label class="form-label small fw-semibold">Supplier</label><select class="form-select form-select-sm package-supplier-select" onchange="updatePackageRow(${i},'supplierId',this.value)"><option value="">-- Select Supplier --</option>${suppliers.map(s=>`<option value="${s.id}" ${String(r.supplierId)===String(s.id)?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div><div class="col-md-1"><label class="form-label small fw-semibold">Currency</label><select class="form-select form-select-sm" onchange="updatePackageRow(${i},'currency',this.value);updatePackageRow(${i},'fx',1)">${['EGP','USD','EUR','GBP','AED','SAR','TRY','GEL','AZN','OMR','QAR','BHD','ALL','IDR','MYR'].map(c=>`<option ${r.currency===c?'selected':''}>${c}</option>`).join('')}</select></div><div class="col-md-1"><label class="form-label small fw-semibold">FX → ${bc}</label><input type="number" min="0" step="0.000001" class="form-control form-control-sm" value="${r.fx??1}" oninput="updatePackageRow(${i},'fx',this.value)"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger" onclick="removePackageCostRow(${i})"><i class="fa-solid fa-trash"></i></button></div><div class="col-12 small text-muted">${r.type==='Hotel'?'Hotel total = nights × rate':'Cost = entered rate/total'} · Converted: <strong>${formatMoney(packageRowConvertedTotal(r))} ${bc}</strong></div></div></div>`).join('');}
+function renderPackageCostRows(){const wrap=document.getElementById('packageCostRows');if(!wrap)return;if(!packageCostRows.length){wrap.innerHTML='<div class="text-muted small p-2">No package costs added yet.</div>';return;}const bc=document.getElementById('bookingCurrency')?.value||'EGP';wrap.innerHTML=packageCostRows.map((r,i)=>`<div class="border rounded p-2 mb-2 bg-white"><div class="row g-2 align-items-end"><div class="col-md-2"><label class="form-label small fw-semibold">Cost Type</label><select class="form-select form-select-sm" onchange="updatePackageRow(${i},'type',this.value)">${['Hotel','Flight','Visa','Transportation','Tour / Activities','Other'].map(t=>`<option ${r.type===t?'selected':''}>${t}</option>`).join('')}</select></div><div class="col-md-2"><label class="form-label small fw-semibold">Name / Details</label><input class="form-control form-control-sm" value="${escapeHtml(r.name)}" placeholder="Hotel / Airline / Visa..." oninput="updatePackageRow(${i},'name',this.value)"></div><div class="col-md-1"><label class="form-label small fw-semibold">Nights</label><input type="number" min="1" class="form-control form-control-sm" value="${r.type==='Hotel'?(r.nights||1):1}" ${r.type==='Hotel'?'':'disabled'} oninput="updatePackageRow(${i},'nights',this.value)"></div><div class="col-md-2"><label class="form-label small fw-semibold">Rate / Total</label><input type="number" min="0" step="0.01" class="form-control form-control-sm" value="${r.rate||0}" oninput="updatePackageRow(${i},'rate',this.value)"></div><div class="col-md-2"><label class="form-label small fw-semibold">Supplier</label><select class="form-select form-select-sm package-supplier-select" onchange="updatePackageRow(${i},'supplierId',this.value)"><option value="">-- Select Supplier --</option>${suppliers.map(s=>`<option value="${s.id}" ${String(r.supplierId)===String(s.id)?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div><div class="col-md-1"><label class="form-label small fw-semibold">Currency</label><select class="form-select form-select-sm" onchange="updatePackageRow(${i},'currency',this.value);updatePackageRow(${i},'fx',1)">${allCurrencies().map(c=>`<option ${r.currency===c?'selected':''}>${c}</option>`).join('')}</select></div><div class="col-md-1"><label class="form-label small fw-semibold">FX → ${bc}</label><input type="number" min="0" step="0.000001" class="form-control form-control-sm" value="${r.fx??1}" oninput="updatePackageRow(${i},'fx',this.value)"></div><div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger" onclick="removePackageCostRow(${i})"><i class="fa-solid fa-trash"></i></button></div><div class="col-12 small text-muted">${r.type==='Hotel'?'Hotel total = nights × rate':'Cost = entered rate/total'} · Converted: <strong>${formatMoney(packageRowConvertedTotal(r))} ${bc}</strong></div></div></div>`).join('');}
 function calculateBookingFinancials(){const net=parseFloat(document.getElementById('bookingNetPrice').value)||0;let cost=parseFloat(document.getElementById('bookingCostPrice').value)||0;const paid=parseFloat(document.getElementById('bookingPaidAmount').value)||0;const cat=document.getElementById('bookingCategory').value;const cur=document.getElementById('bookingCurrency').value||'EGP';if(cat==='Full Package'){cost=packageCostRows.reduce((sum,r)=>sum+packageRowConvertedTotal(r),0);document.getElementById('bookingCostPrice').value=cost.toFixed(2);document.getElementById('packageCostTotalDisplay').value=`${formatMoney(cost)} ${cur}`;}const profit=net-cost,remaining=net-paid;document.getElementById('bookingProfitDisplay').value=`${formatMoney(profit)} ${cur}`;document.getElementById('bookingRemainingDisplay').value=`${formatMoney(remaining)} ${cur}`;document.getElementById('bookingStatus').value=remaining>0?'Installments Due':'Paid in Full';}
 async function loadBookings(){await syncCollection('bookings','roving_bookings',bookings,v=>bookings=v);await cleanupEmptyBookings();await ensureInvoiceNumbers();renderBookings();renderCommissions();}
 async function saveBookingsToStorage(){localStorage.setItem('roving_bookings',JSON.stringify(bookings)); for(const b of bookings){try{await apiRequest('/api/bookings',{method:'POST',body:JSON.stringify(b)});}catch(e){break;}}}
@@ -4528,6 +4530,9 @@ async function handleSaveClient(event) {
         notes: document.getElementById('clientNotes').value.trim()
     };
 
+    const duplicate = findDuplicateClient(clientData, editingId, priorClient);
+    if (duplicate) { showNotification(duplicate, 'warning'); alert(duplicate); return; }
+
     const isSales = currentUser &&
         String(currentUser.role || '').trim().toLowerCase() === 'sales';
 
@@ -4564,7 +4569,9 @@ async function handleSaveClient(event) {
     }
 
     // NEW CLIENT or ADMIN EDIT = execute immediately.
-    await executeSaveClient(clientData);
+    if (window.rvSavingClient) return;
+    window.rvSavingClient = true;
+    try { await executeSaveClient(clientData); } finally { window.rvSavingClient = false; }
 
     showNotification(
         editingId !== ""
@@ -5118,6 +5125,115 @@ function showNotification(message, type = "success") {
         </div>
     `;
     setTimeout(() => { area.innerHTML = ''; }, 5000);
+}
+</script>
+<script>
+/* ===== تحسينات: كل العملات + بحث + توضيح المحفظة (لا تغيّر أي بيانات) ===== */
+function allCurrencies(){const base=['EGP','USD','EUR','GBP','AED','SAR','TRY','GEL','AZN','OMR','QAR','BHD','ALL','IDR','MYR','KWD','JOD','THB','CHF','CNY','RUB'];let all=[];try{all=Intl.supportedValuesOf('currency')}catch(e){}return [...new Set([...base,...all])];}
+(function(){
+const $=id=>document.getElementById(id);
+const norm=s=>String(s??'').toLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+const matches=(hay,q)=>norm(q).split(/\s+/).filter(Boolean).every(w=>norm(hay).includes(w));
+let names;try{names=new Intl.DisplayNames(['ar'],{type:'currency'})}catch(e){}
+const clientInfo=c=>c?[c.name,c.phone,clientCodeOf(c),c.passport].join(' '):'';
+
+function fillCurrencies(sel){
+  const have=[...sel.options].map(o=>o.value);
+  if(!have.includes('EGP')||!have.includes('USD')||have.length<10)return;
+  const cur=sel.value;
+  allCurrencies().filter(c=>!have.includes(c)).forEach(c=>sel.add(new Option(c,c)));
+  sel.value=cur;sel.dataset.currency='1';
+}
+function extraText(sel,o){
+  if(sel.dataset.currency)return names?names.of(o.value):'';
+  if(/Booking$/.test(sel.id)){const b=(bookings||[]).find(x=>String(x.id??x._id)===o.value);if(b)return [clientInfo(resolveBookingClient(b)),b.clientPhone,b.category].join(' ');}
+  if(/ClientSelect$/.test(sel.id))return clientInfo(getClientByAnyId(o.value));
+  return '';
+}
+function searchable(sel){
+  if(sel.dataset.searchable)return;sel.dataset.searchable='1';
+  const inp=document.createElement('input'),list=document.createElement('div');
+  inp.type='search';inp.className='form-control form-control-sm mb-1 rv-search';inp.autocomplete='off';
+  inp.placeholder=sel.dataset.currency?'🔍 ابحث عن العملة (الكود أو الاسم)':/Booking$|ClientSelect$/.test(sel.id)?'🔍 ابحث بالاسم / رقم الملف / الموبايل':'🔍 ابحث';
+  list.className='list-group mb-1';list.style.cssText='max-height:220px;overflow:auto';
+  sel.before(inp,list);
+  inp.addEventListener('input',()=>{
+    list.innerHTML='';if(!inp.value.trim())return;
+    const found=[...sel.options].filter(o=>o.value&&matches(o.textContent+' '+extraText(sel,o),inp.value)).slice(0,30);
+    if(!found.length){list.innerHTML='<div class="list-group-item small text-muted">مفيش نتائج</div>';return;}
+    found.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='list-group-item list-group-item-action small';
+      b.textContent=o.textContent+(sel.dataset.currency&&names?' - '+names.of(o.value):'');
+      b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));inp.value='';list.innerHTML='';};list.append(b);});
+  });
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('button')?.click();}});
+}
+const SELECTS='#bookingClientSelect,#followupClientSelect,#bookingSupplier,#supplierBillSupplier,#supplierBillBooking,#supplierWalletSupplier,#supplierWalletBooking,.package-supplier-select';
+function enhance(){document.querySelectorAll('select').forEach(s=>{fillCurrencies(s);if(s.matches(SELECTS)||s.dataset.currency)searchable(s);});}
+
+/* بحث فوق الجداول */
+function tableSearch(id){
+  const body=$(id);if(!body)return;const table=body.closest('table'),wrap=table.closest('.table-responsive')||table;
+  const inp=document.createElement('input');inp.type='search';inp.className='form-control my-2';inp.placeholder='🔍 ابحث باسم العميل / رقم الملف / الموبايل / رقم الفاتورة';
+  wrap.before(inp);
+  const run=()=>{const q=inp.value.trim();[...body.rows].forEach(tr=>{let hay=tr.textContent;
+      if(q)(clients||[]).forEach(c=>{const code=clientCodeOf(c);if((code&&hay.includes(code))||(c.name&&hay.includes(c.name)))hay+=' '+clientInfo(c);});
+      tr.style.display=!q||matches(hay,q)?'':'none';
+      if(tr.style.display==='none')tr.querySelectorAll('input[type=checkbox]:checked').forEach(x=>x.click());});};
+  inp.addEventListener('input',run);new MutationObserver(run).observe(body,{childList:true});
+  table.addEventListener('change',()=>setTimeout(run));
+}
+
+/* معاينة حركة المحفظة قبل الحفظ */
+function walletPreview(){
+  const box=$('rvWalletPreview');if(!box)return;
+  const sid=$('supplierWalletSupplier').value,cur=$('supplierWalletCurrency').value,dep=$('supplierWalletType').value==='deposit';
+  const amt=Number($('supplierWalletAmount').value)||0;
+  if(!sid){box.textContent='اختار السبلاير الأول.';return;}
+  let before=supplierWalletBalance(sid,cur);
+  const old=supplierWalletTransactions.find(t=>String(t.id)===$('supplierWalletEditingId').value);
+  if(old&&String(old.supplierId)===sid&&old.currency===cur)before+=old.type==='deposit'?-Number(old.amount):Number(old.amount);
+  const after=before+(dep?amt:-amt),bill=supplierBills.find(b=>String(b.id)===$('supplierWalletLinkedBillId').value);
+  box.innerHTML=`<strong>هيحصل إيه لما تحفظ؟</strong><br>رصيد المحفظة (${escapeHtml(cur)}): ${formatMoney(before)} ${dep?'+':'−'} ${formatMoney(amt)} = <strong class="${after<0?'text-danger':''}">${formatMoney(after)}</strong><br>`+
+   (bill&&!dep?`فاتورة السبلاير: <strong>هتتخصم منها</strong> القيمة المكتوبة في خانة "المقابل في الفاتورة" (${escapeHtml(bill.currency)}).`
+     :'فواتير السبلاير: <strong>مش هتتأثر</strong>. '+(dep?'ده رصيد مقدم عنده.':'عشان تسدد فاتورة، افتح المحفظة من زرارها في جدول الفواتير.'))+
+   '<br>اختيار الملف/الحجز هنا للربط والمتابعة.';
+}
+const GUIDE=`<details class="alert alert-info small my-2" dir="rtl"><summary class="fw-bold">دليل سريع: كل حركة بتسمع فين؟</summary>
+<table class="table table-sm mb-0 mt-2"><tr><th>الحركة</th><th>بتأثر على</th></tr>
+<tr><td>فاتورة سبلاير (Bill)</td><td>تزود المستحق للسبلاير</td></tr>
+<tr><td>دفعة على فاتورة (Payment)</td><td>تقلل المتبقي على الفاتورة</td></tr>
+<tr><td>إيداع في المحفظة (Deposit)</td><td>تزود رصيدك المقدم عنده، ومش بتسدد فواتير</td></tr>
+<tr><td>استهلاك من المحفظة على فاتورة</td><td>يقلل المحفظة + يقلل المتبقي على الفاتورة</td></tr>
+<tr><td>استهلاك من غير فاتورة</td><td>يقلل المحفظة بس</td></tr>
+<tr><td>استلام من السبلاير (Receipt)</td><td>فلوس رجعتلك، وبتتحسب في رصيد حسابه</td></tr></table></details>`;
+
+function start(){
+  enhance();
+  const old=$('bookingClientSearch');if(old){old.style.display='none';const h=old.parentElement.querySelector('.form-text');if(h)h.style.display='none';}
+  ['bookingsTableBody','followupsTableBody','suppliersTableBody','supplierBillsTableBody','supplierWalletSummaryBody','supplierWalletHistoryBody','commissionsTableBody'].forEach(tableSearch);
+  const t=$('suppliersTableBody');if(t)(t.closest('.card')||t.closest('table')).insertAdjacentHTML('beforebegin',GUIDE);
+  const f=$('supplierWalletForm');if(f){
+    f.querySelector('button[type=submit]').insertAdjacentHTML('beforebegin','<div id="rvWalletPreview" class="alert alert-warning small" dir="rtl"></div>');
+    ['input','change','click'].forEach(e=>f.addEventListener(e,walletPreview));
+    $('supplierWalletModal').addEventListener('shown.bs.modal',walletPreview);
+  }
+  document.addEventListener('show.bs.modal',e=>{enhance();e.target.querySelectorAll('.rv-search').forEach(i=>{i.value='';i.nextElementSibling.innerHTML='';});});
+  new MutationObserver(()=>enhance()).observe(document.body,{childList:true,subtree:true});
+}
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();
+})();
+
+/* منع تكرار العميل */
+function findDuplicateClient(data,editingId,prior){
+  const nm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي');
+  const ph=s=>{const d=String(s||'').replace(/[٠-٩]/g,x=>'٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g,'');return d.length<7?'':d.slice(-10);};
+  const pp=s=>{const v=String(s||'').replace(/\s/g,'').toUpperCase();return v.length<5?'':v;};
+  for(const [field,fn,label] of [['phone',ph,'رقم الموبايل'],['name',nm,'الاسم'],['passport',pp,'رقم الباسبور']]){
+    const v=fn(data[field]);if(!v||(prior&&fn(prior[field])===v))continue;
+    const c=(clients||[]).find(c=>String(c._id||c.id)!==editingId&&fn(c[field])===v);
+    if(c)return `${label} متسجل قبل كده للعميل: ${c.name||''} (${clientCodeOf(c)||'بدون رقم ملف'}) — المسؤول: ${c.assignedTo||'غير محدد'}`;
+  }
+  return '';
 }
 </script>
 </body>
